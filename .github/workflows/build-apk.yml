@@ -1,3 +1,4 @@
+
 name: Build Social Saver APK
 
 on:
@@ -24,6 +25,76 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: stable
+
+      - name: Fix Kotlin and Dart errors
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          import os
+
+          p = Path("android/settings.gradle")
+          s = p.read_text()
+          s = s.replace('"1.7.10"', '"1.8.22"')
+          s = s.replace('"7.3.0"', '"7.4.0"')
+          p.write_text(s)
+
+          body = next(Path("lib").rglob("downloader_screen_body.dart"))
+          target = body.parent / "downloader_screen_appbar.dart"
+
+          if not target.exists():
+              matches = [
+                  f for f in Path("lib").rglob("*.dart")
+                  if "class AppBarWithLogo" in f.read_text()
+              ]
+
+              if matches:
+                  relative = os.path.relpath(matches[0], body.parent)
+                  target.write_text(f"export '{relative}';\n")
+              else:
+                  target.write_text("""
+          import 'package:flutter/material.dart';
+          import '../../../../../config/routes_manager.dart';
+
+          class AppBarWithLogo extends StatelessWidget {
+            const AppBarWithLogo({super.key});
+
+            @override
+            Widget build(BuildContext context) {
+              return Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Icon(Icons.video_library,
+                      color: Colors.white),
+                    const Text(
+                      'Social Saver',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.download,
+                        color: Colors.white),
+                      onPressed: () {
+                        Navigator.of(context)
+                          .pushNamed(Routes.downloads);
+                      },
+                    ),
+                  ],
+                ),
+              );
+            }
+          }
+          """)
+
+          print("Source fixes applied")
+          PY
+
+      - name: Clean project
+        run: flutter clean
 
       - name: Install dependencies
         run: flutter pub get
